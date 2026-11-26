@@ -20,6 +20,13 @@ class Database:
         )""", """CREATE TRIGGER detach_focus_task AFTER DELETE ON tasks BEGIN
             UPDATE focus_sessions SET task_id = NULL WHERE task_id = OLD.id;
         END""", "CREATE INDEX tasks_completed ON tasks(completed_at)"),
+        ("""CREATE TABLE routines (
+            id INTEGER PRIMARY KEY, title TEXT NOT NULL CHECK(length(trim(title)) BETWEEN 1 AND 100),
+            created_on TEXT NOT NULL, removed_on TEXT
+        )""", """CREATE TABLE routine_completions (
+            routine_id INTEGER NOT NULL REFERENCES routines(id), day TEXT NOT NULL,
+            PRIMARY KEY(routine_id, day)
+        )""", "CREATE INDEX routine_day ON routine_completions(day)"),
     )
 
     def __init__(self, path: Path):

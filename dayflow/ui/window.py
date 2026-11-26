@@ -11,7 +11,9 @@ from PySide6.QtWidgets import (
 from dayflow.ui.components import NAV, button, card, empty, icon, label, logo_pixmap, page, rule
 from dayflow.timer import Timer, format_duration
 from dayflow.tasks import Tasks
+from dayflow.routines import Routines
 from dayflow.ui.focus import FocusPanel
+from dayflow.ui.routines import routine_page
 from dayflow.ui.tasks import TaskDialog, task_row, tasks_page
 from dayflow.ui.theme import apply_theme
 
@@ -23,12 +25,17 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.db = db
         self.tasks = Tasks(db)
+        self.routines = Routines(db)
         self.task_search = ""
         self.task_filter = "All"
         self.category_filter = None
         self.timer = Timer()
         self.ticker = QTimer(self, interval=200)
         self.ticker.timeout.connect(self.timer_tick)
+        self.display_day = date.today()
+        self.calendar_ticker = QTimer(self, interval=30_000)
+        self.calendar_ticker.timeout.connect(self.check_day)
+        self.calendar_ticker.start()
         self.setWindowTitle("DayFlow")
         self.resize(1160, 755)
         self.setMinimumSize(800, 570)
@@ -89,7 +96,8 @@ class MainWindow(QMainWindow):
 
     def refresh(self):
         name = self.current_page
-        factory = {"Today": self.today, "My Tasks": lambda: tasks_page(self), "Settings": self.settings}.get(name)
+        factory = {"Today": self.today, "My Tasks": lambda: tasks_page(self),
+                   "Daily Routine": lambda: routine_page(self), "Settings": self.settings}.get(name)
         try:
             widget = factory() if factory else page(name, "")[0]
         except sqlite3.Error as error:
@@ -105,6 +113,12 @@ class MainWindow(QMainWindow):
         outer.addWidget(widget, 1)
         self.pages[name].setWidget(canvas)
 
+    def check_day(self):
+        today = date.today()
+        if today != self.display_day:
+            self.display_day = today
+            self.refresh()
+
     def today(self):
         now = datetime.now()
         tasks = self.tasks.list()
@@ -116,7 +130,8 @@ class MainWindow(QMainWindow):
         metrics = QGridLayout()
         metrics.setSpacing(12)
         focus = format_duration(self.db.focus_seconds(now.date(), now.date()))
-        for index, (caption, value) in enumerate((('Completed', str(completed)), ('Remaining', str(len(priorities))), ('Focus today', focus), ('Daily routine', '0 / 0'))):
+        done, total = self.routines.progress(now.date())
+        for index, (caption, value) in enumerate((('Completed', str(completed)), ('Remaining', str(len(priorities))), ('Focus today', focus), ('Daily routine', f'{done} / {total}'))):
             panel, body = card(margin=15)
             body.setSpacing(2)
             body.addWidget(label(caption, "meta"))
