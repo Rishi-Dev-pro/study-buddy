@@ -132,6 +132,8 @@ def task_row(window, task, compact=False, extra=None):
     details = [task["category"]] if task["category"] else []
     if task["due"]:
         details.append(f"Due {date_text(task['due'])}")
+    if task["scheduled"] and not compact:
+        details.append(f"Planned {date_text(task['scheduled'])}")
     if task["estimate"]:
         details.append(format_duration(task["estimate"] * 60))
     if compact:

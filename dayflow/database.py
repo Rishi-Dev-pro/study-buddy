@@ -27,6 +27,9 @@ class Database:
             routine_id INTEGER NOT NULL REFERENCES routines(id), day TEXT NOT NULL,
             PRIMARY KEY(routine_id, day)
         )""", "CREATE INDEX routine_day ON routine_completions(day)"),
+        ("""CREATE TABLE schedule (
+            task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, day TEXT NOT NULL
+        )""", "CREATE INDEX schedule_day ON schedule(day)"),
     )
 
     def __init__(self, path: Path):

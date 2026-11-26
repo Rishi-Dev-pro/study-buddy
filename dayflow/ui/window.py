@@ -13,6 +13,7 @@ from dayflow.timer import Timer, format_duration
 from dayflow.tasks import Tasks
 from dayflow.routines import Routines
 from dayflow.ui.focus import FocusPanel
+from dayflow.ui.planner import planner_page
 from dayflow.ui.routines import routine_page
 from dayflow.ui.tasks import TaskDialog, task_row, tasks_page
 from dayflow.ui.theme import apply_theme
@@ -97,7 +98,8 @@ class MainWindow(QMainWindow):
     def refresh(self):
         name = self.current_page
         factory = {"Today": self.today, "My Tasks": lambda: tasks_page(self),
-                   "Daily Routine": lambda: routine_page(self), "Settings": self.settings}.get(name)
+                   "Daily Routine": lambda: routine_page(self), "Tomorrow": lambda: planner_page(self),
+                   "Settings": self.settings}.get(name)
         try:
             widget = factory() if factory else page(name, "")[0]
         except sqlite3.Error as error:
@@ -180,7 +182,7 @@ class MainWindow(QMainWindow):
         dialog.deleteLater()
 
     def save_task(self, task, task_id, scheduled):
-        self.tasks.save(task, task_id)
+        self.tasks.save(task, task_id, scheduled)
 
     def toggle_task(self, task_id, value, checkbox):
         if not self.perform(lambda: self.tasks.complete(task_id, value), refresh=True):
