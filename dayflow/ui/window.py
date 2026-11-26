@@ -1,7 +1,7 @@
 import sqlite3
 from datetime import datetime
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
@@ -9,13 +9,20 @@ from PySide6.QtWidgets import (
 )
 
 from dayflow.ui.components import NAV, button, card, empty, icon, label, logo_pixmap, page, rule
+from dayflow.timer import Timer, format_duration
+from dayflow.ui.focus import FocusPanel
 from dayflow.ui.theme import apply_theme
 
 
 class MainWindow(QMainWindow):
+    timer_changed = Signal()
+
     def __init__(self, db):
         super().__init__()
         self.db = db
+        self.timer = Timer()
+        self.ticker = QTimer(self, interval=200)
+        self.ticker.timeout.connect(self.timer_tick)
         self.setWindowTitle("DayFlow")
         self.resize(1160, 755)
         self.setMinimumSize(800, 570)
@@ -96,11 +103,15 @@ class MainWindow(QMainWindow):
         widget, layout = page(greeting, "Here’s how your day is shaping up.", now.strftime("%A, %B %d").upper())
         metrics = QGridLayout()
         metrics.setSpacing(12)
-        for index, (caption, value) in enumerate((('Completed', '0'), ('Remaining', '0'), ('Focus today', '0 min'), ('Daily routine', '0 / 0'))):
+        focus = format_duration(self.db.focus_seconds(now.date(), now.date()))
+        for index, (caption, value) in enumerate((('Completed', '0'), ('Remaining', '0'), ('Focus today', focus), ('Daily routine', '0 / 0'))):
             panel, body = card(margin=15)
             body.setSpacing(2)
             body.addWidget(label(caption, "meta"))
-            body.addWidget(label(value, "number"))
+            number = label(value, "number")
+            body.addWidget(number)
+            if caption == "Focus today":
+                self.focus_total = number
             metrics.addWidget(panel, 0, index)
             metrics.setColumnStretch(index, 1)
         layout.addLayout(metrics)
@@ -119,12 +130,48 @@ class MainWindow(QMainWindow):
         return widget
 
     def focus_panel(self):
-        widget, layout = card("timer")
-        layout.addWidget(label("Focus timer", "heading"))
-        clock = label("25:00", "clock")
-        clock.setAlignment(Qt.AlignCenter)
-        layout.addWidget(clock)
-        return widget
+        return FocusPanel(self)
+
+    def timer_primary(self):
+        if self.timer.pending:
+            self.save_session()
+        elif self.timer.state == "running":
+            self.timer.pause()
+            self.ticker.stop()
+            if self.timer.pending:
+                self.save_session()
+        else:
+            self.timer.start()
+            self.ticker.start()
+        self.timer_changed.emit()
+
+    def timer_tick(self):
+        if self.timer.poll():
+            self.save_session()
+        self.timer_changed.emit()
+
+    def timer_record(self):
+        if self.timer.stop():
+            self.save_session()
+            self.timer_changed.emit()
+
+    def timer_reset(self):
+        self.ticker.stop()
+        self.timer.reset()
+        self.timer_changed.emit()
+
+    def save_session(self):
+        session = self.timer.pending
+        self.ticker.stop()
+        if self.perform(lambda: self.db.record_session(session)):
+            self.timer.saved()
+            if self.current_page == "Today":
+                today = datetime.now().date()
+                self.focus_total.setText(format_duration(self.db.focus_seconds(today, today)))
+            if session.mode == "focus" and self.db.setting("notifications", "on") == "on":
+                QApplication.alert(self, 5000)
+                QApplication.beep()
+                self.statusBar().showMessage("Focus session saved. Take a short break if you’d like.", 9000)
 
     def settings(self):
         widget, layout = page("Settings", "Make DayFlow feel at home on your desktop.")

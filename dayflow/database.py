@@ -5,6 +5,11 @@ from pathlib import Path
 class Database:
     migrations = (
         ("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",),
+        ("""CREATE TABLE focus_sessions (
+            id TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('focus', 'stopwatch')),
+            started_at TEXT NOT NULL, ended_at TEXT NOT NULL, duration INTEGER NOT NULL CHECK(duration > 0),
+            task_id INTEGER, day TEXT NOT NULL
+        )""", "CREATE INDEX focus_day ON focus_sessions(day)"),
     )
 
     def __init__(self, path: Path):
@@ -45,3 +50,13 @@ class Database:
 
     def close(self):
         self.connection.close()
+
+    def record_session(self, session):
+        self.write("INSERT INTO focus_sessions VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING", (
+            session.id, session.mode, session.started.isoformat(), session.ended.isoformat(),
+            session.duration, session.task_id, session.ended.date().isoformat(),
+        ))
+
+    def focus_seconds(self, first_day, last_day):
+        return self.rows("SELECT COALESCE(SUM(duration), 0) FROM focus_sessions WHERE day BETWEEN ? AND ?",
+                         (first_day.isoformat(), last_day.isoformat()))[0][0]
