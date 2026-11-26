@@ -65,7 +65,7 @@ class MainWindow(QMainWindow):
         self.nav = QButtonGroup(self)
         self.pages = {}
         for index, (name, glyph) in enumerate(NAV.items()):
-            item = button(name, kind="nav")
+            item = button(name, lambda page_name=name: self.navigate(page_name), "nav")
             item.setIcon(icon(glyph))
             item.setIconSize(QSize(19, 19))
             item.setCheckable(True)

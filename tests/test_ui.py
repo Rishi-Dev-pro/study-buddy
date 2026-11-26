@@ -6,6 +6,7 @@ if os.name != "nt":
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QPushButton
 
 from dayflow.database import Database
@@ -28,12 +29,30 @@ def test_navigation_preserves_running_timer(app, tmp_path):
     now = 0
     window.timer.clock = lambda: now
     window.timer_primary()
-    window.navigate("Settings")
+    QTest.mouseClick(window.nav.button(5), Qt.LeftButton)
+    assert window.current_page == "Settings"
     now = 60
-    window.navigate("Today")
+    QTest.mouseClick(window.nav.button(0), Qt.LeftButton)
+    assert window.current_page == "Today"
     assert window.timer.display() == "24:00"
     assert window.ticker.isActive()
     window.timer_reset()
+    window.close()
+    db.close()
+
+
+def test_each_sidebar_button_opens_its_page(app, tmp_path):
+    db = Database(tmp_path / "app.sqlite3")
+    window = MainWindow(db)
+    window.setAttribute(Qt.WA_DontShowOnScreen)
+    window.show()
+    app.processEvents()
+    for index in (1, 2, 3, 4, 5, 0):
+        item = window.nav.button(index)
+        QTest.mouseClick(item, Qt.LeftButton)
+        assert window.current_page == item.text()
+        assert window.stack.currentWidget() is window.pages[item.text()]
+        assert item.isChecked()
     window.close()
     db.close()
 
