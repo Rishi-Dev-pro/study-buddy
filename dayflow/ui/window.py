@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
@@ -10,7 +10,9 @@ from PySide6.QtWidgets import (
 
 from dayflow.ui.components import NAV, button, card, empty, icon, label, logo_pixmap, page, rule
 from dayflow.timer import Timer, format_duration
+from dayflow.tasks import Tasks
 from dayflow.ui.focus import FocusPanel
+from dayflow.ui.tasks import TaskDialog, task_row, tasks_page
 from dayflow.ui.theme import apply_theme
 
 
@@ -20,6 +22,10 @@ class MainWindow(QMainWindow):
     def __init__(self, db):
         super().__init__()
         self.db = db
+        self.tasks = Tasks(db)
+        self.task_search = ""
+        self.task_filter = "All"
+        self.category_filter = None
         self.timer = Timer()
         self.ticker = QTimer(self, interval=200)
         self.ticker.timeout.connect(self.timer_tick)
@@ -68,6 +74,8 @@ class MainWindow(QMainWindow):
             shortcut.activated.connect(lambda page_name=name: self.navigate(page_name))
         layout.addWidget(sidebar)
         layout.addWidget(self.stack, 1)
+        shortcut = QShortcut(QKeySequence("Ctrl+N"), self)
+        shortcut.activated.connect(self.edit_task)
         self.setCentralWidget(root)
         apply_theme(QApplication.instance(), self.db.setting("theme", "Light"))
         self.navigate("Today")
@@ -81,7 +89,7 @@ class MainWindow(QMainWindow):
 
     def refresh(self):
         name = self.current_page
-        factory = {"Today": self.today, "Settings": self.settings}.get(name)
+        factory = {"Today": self.today, "My Tasks": lambda: tasks_page(self), "Settings": self.settings}.get(name)
         try:
             widget = factory() if factory else page(name, "")[0]
         except sqlite3.Error as error:
@@ -99,12 +107,16 @@ class MainWindow(QMainWindow):
 
     def today(self):
         now = datetime.now()
+        tasks = self.tasks.list()
+        priorities = [task for task in tasks if self.tasks.is_today(task, now.date())]
+        completed = sum(bool(task["completed_at"] and task["completed_at"][:10] == now.date().isoformat()) for task in tasks)
         greeting = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 18 else "Good evening"
-        widget, layout = page(greeting, "Here’s how your day is shaping up.", now.strftime("%A, %B %d").upper())
+        detail = f"You’ve completed {completed} {'task' if completed == 1 else 'tasks'} today." if completed else "Here’s how your day is shaping up."
+        widget, layout = page(greeting, detail, now.strftime("%A, %B %d").upper())
         metrics = QGridLayout()
         metrics.setSpacing(12)
         focus = format_duration(self.db.focus_seconds(now.date(), now.date()))
-        for index, (caption, value) in enumerate((('Completed', '0'), ('Remaining', '0'), ('Focus today', focus), ('Daily routine', '0 / 0'))):
+        for index, (caption, value) in enumerate((('Completed', str(completed)), ('Remaining', str(len(priorities))), ('Focus today', focus), ('Daily routine', '0 / 0'))):
             panel, body = card(margin=15)
             body.setSpacing(2)
             body.addWidget(label(caption, "meta"))
@@ -118,16 +130,54 @@ class MainWindow(QMainWindow):
         columns = QHBoxLayout()
         columns.setSpacing(16)
         left, body = card()
-        body.addWidget(label("Today’s priorities", "heading"))
-        body.addWidget(rule())
-        body.addSpacing(18)
-        empty(body, "A clear slate", "Your tasks for today will appear here.")
+        header = QHBoxLayout()
+        header.addWidget(label("Today’s priorities", "heading"), 1)
+        header.addWidget(button("Add task", self.edit_task, "primary"))
+        body.addLayout(header)
+        if priorities:
+            for task in priorities[:5]:
+                body.addWidget(rule())
+                body.addLayout(task_row(self, task, compact=True))
+            if len(priorities) > 5:
+                body.addWidget(button("See all today’s tasks", self.open_today_tasks), alignment=Qt.AlignLeft)
+        else:
+            body.addWidget(rule())
+            body.addSpacing(18)
+            empty(body, "A clear slate", "Add something you want to work on today.")
         body.addStretch(1)
         columns.addWidget(left, 3)
         columns.addWidget(self.focus_panel(), 2)
         layout.addLayout(columns)
         layout.addStretch()
         return widget
+
+    def open_today_tasks(self):
+        self.task_filter = "Today"
+        self.task_search = ""
+        self.category_filter = None
+        self.navigate("My Tasks")
+
+    def edit_task(self, task_id=None, scheduled=None):
+        task = self.tasks.get(task_id) if task_id is not None else None
+        dialog = TaskDialog(self, task, scheduled)
+        if dialog.exec():
+            self.refresh()
+        dialog.deleteLater()
+
+    def save_task(self, task, task_id, scheduled):
+        self.tasks.save(task, task_id)
+
+    def toggle_task(self, task_id, value, checkbox):
+        if not self.perform(lambda: self.tasks.complete(task_id, value), refresh=True):
+            checkbox.blockSignals(True)
+            checkbox.setChecked(not value)
+            checkbox.blockSignals(False)
+
+    def delete_task(self, task):
+        choice = QMessageBox.question(self, "Delete task?", f"Delete “{task['title']}” permanently?",
+                                      QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
+        if choice == QMessageBox.Yes:
+            self.perform(lambda: self.tasks.delete(task["id"]), refresh=True)
 
     def focus_panel(self):
         return FocusPanel(self)
@@ -200,11 +250,11 @@ class MainWindow(QMainWindow):
             options.setCurrentText(self.db.setting("theme", "Light"))
             options.blockSignals(False)
 
-    def perform(self, action, refresh=False):
+    def perform(self, action, refresh=False, parent=None):
         try:
             action()
         except (sqlite3.Error, OSError, ValueError) as error:
-            QMessageBox.warning(self, "DayFlow", f"The change couldn’t be saved.\n\n{error}")
+            QMessageBox.warning(parent or self, "DayFlow", f"The change couldn’t be saved.\n\n{error}")
             return False
         if refresh:
             QTimer.singleShot(0, self.refresh)

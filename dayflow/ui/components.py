@@ -50,7 +50,7 @@ def button(text, action=None, kind=""):
     widget.setProperty("kind", kind)
     widget.setCursor(Qt.PointingHandCursor)
     if action:
-        widget.clicked.connect(action)
+        widget.clicked.connect(lambda: action())
     return widget
 
 

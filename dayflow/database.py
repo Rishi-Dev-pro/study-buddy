@@ -10,6 +10,16 @@ class Database:
             started_at TEXT NOT NULL, ended_at TEXT NOT NULL, duration INTEGER NOT NULL CHECK(duration > 0),
             task_id INTEGER, day TEXT NOT NULL
         )""", "CREATE INDEX focus_day ON focus_sessions(day)"),
+        ("""CREATE TABLE tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL CHECK(length(trim(title)) BETWEEN 1 AND 160),
+            description TEXT NOT NULL, category TEXT NOT NULL, urgency INTEGER NOT NULL CHECK(urgency BETWEEN 1 AND 3),
+            importance INTEGER NOT NULL CHECK(importance BETWEEN 1 AND 3),
+            priority TEXT NOT NULL CHECK(priority IN ('High','Medium','Low')),
+            estimate INTEGER CHECK(estimate BETWEEN 1 AND 1440), due TEXT,
+            created_at TEXT NOT NULL, completed_at TEXT
+        )""", """CREATE TRIGGER detach_focus_task AFTER DELETE ON tasks BEGIN
+            UPDATE focus_sessions SET task_id = NULL WHERE task_id = OLD.id;
+        END""", "CREATE INDEX tasks_completed ON tasks(completed_at)"),
     )
 
     def __init__(self, path: Path):
@@ -52,7 +62,8 @@ class Database:
         self.connection.close()
 
     def record_session(self, session):
-        self.write("INSERT INTO focus_sessions VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING", (
+        self.write("""INSERT INTO focus_sessions VALUES (?,?,?,?,?,(SELECT id FROM tasks WHERE id = ?),?)
+                   ON CONFLICT(id) DO NOTHING""", (
             session.id, session.mode, session.started.isoformat(), session.ended.isoformat(),
             session.duration, session.task_id, session.ended.date().isoformat(),
         ))

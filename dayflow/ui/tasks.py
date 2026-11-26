@@ -1,0 +1,218 @@
+from datetime import date
+
+from PySide6.QtCore import QDate, Qt
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QDateEdit, QDialog, QFormLayout, QHBoxLayout, QLineEdit,
+    QMessageBox, QPlainTextEdit, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
+)
+
+from dayflow.tasks import PRIORITIES, TaskInput, suggested_priority
+from dayflow.timer import format_duration
+from dayflow.ui.components import button, card, empty, label, page, rule
+
+
+def date_text(value):
+    day = date.fromisoformat(value) if isinstance(value, str) else value
+    return f"{day:%b} {day.day}, {day.year}" if day.year != date.today().year else f"{day:%b} {day.day}"
+
+
+class TaskDialog(QDialog):
+    def __init__(self, window, task=None, scheduled=None):
+        super().__init__(window)
+        self.window = window
+        self.task = task
+        self.scheduled = scheduled
+        title = "Edit task" if task else "New task"
+        self.setWindowTitle(title)
+        self.setMinimumWidth(490)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 21, 24, 22)
+        layout.setSpacing(13)
+        layout.addWidget(label(title, "heading"))
+        if scheduled:
+            layout.addWidget(label(f"Scheduled for {date_text(scheduled)}", "meta"))
+        form = QFormLayout()
+        form.setHorizontalSpacing(20)
+        form.setVerticalSpacing(9)
+        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+        self.title = QLineEdit(task["title"] if task else "")
+        self.title.setMaxLength(160)
+        self.title.setPlaceholderText("What do you need to do?")
+        form.addRow("&Title", self.title)
+        self.description = QPlainTextEdit(task["description"] if task else "")
+        self.description.setPlaceholderText("Optional notes")
+        self.description.setFixedHeight(66)
+        self.description.setTabChangesFocus(True)
+        form.addRow("&Notes", self.description)
+        self.category = QComboBox()
+        self.category.setEditable(True)
+        self.category.setInsertPolicy(QComboBox.NoInsert)
+        self.category.lineEdit().setMaxLength(50)
+        self.category.lineEdit().setPlaceholderText("Optional category")
+        self.category.addItems(["", *window.tasks.categories()])
+        self.category.setCurrentText(task["category"] if task else "")
+        form.addRow("&Category", self.category)
+        self.urgency = QComboBox()
+        self.importance = QComboBox()
+        for key, field in (("urgency", self.urgency), ("importance", self.importance)):
+            field.addItems(["Low", "Medium", "High"])
+            field.setCurrentIndex(task[key] - 1 if task else 1)
+            form.addRow(key.capitalize(), field)
+            field.currentIndexChanged.connect(self.update_suggestion)
+        self.estimate = QSpinBox()
+        self.estimate.setRange(0, 1440)
+        self.estimate.setSuffix(" min")
+        self.estimate.setSpecialValueText("No estimate")
+        self.estimate.setValue((task["estimate"] or 0) if task else 0)
+        form.addRow("Estimated effort", self.estimate)
+        due_row = QHBoxLayout()
+        self.has_due = QCheckBox("Set deadline")
+        self.has_due.setChecked(bool(task and task["due"]))
+        self.due = QDateEdit(QDate.fromString(task["due"], Qt.ISODate) if task and task["due"] else QDate.currentDate())
+        self.due.setAccessibleName("Deadline date")
+        self.due.setCalendarPopup(True)
+        self.due.setDisplayFormat("MMM d, yyyy")
+        self.due.setEnabled(self.has_due.isChecked())
+        due_row.addWidget(self.has_due)
+        due_row.addWidget(self.due, 1)
+        form.addRow("Deadline", due_row)
+        self.priority = QComboBox()
+        self.priority.addItems(["Suggested", *PRIORITIES])
+        self.priority.setCurrentText(task["priority"] if task else "Suggested")
+        form.addRow("&Priority", self.priority)
+        layout.addLayout(form)
+        self.has_due.toggled.connect(self.due.setEnabled)
+        self.has_due.toggled.connect(self.update_suggestion)
+        self.due.dateChanged.connect(self.update_suggestion)
+        self.update_suggestion()
+        actions = QHBoxLayout()
+        actions.addStretch()
+        actions.addWidget(button("Cancel", self.reject))
+        save = button("Save task" if task else "Add task", self.save, "primary")
+        save.setDefault(True)
+        save.setEnabled(bool(self.title.text().strip()))
+        self.title.textChanged.connect(lambda value: save.setEnabled(bool(value.strip())))
+        actions.addWidget(save)
+        layout.addLayout(actions)
+        self.title.setFocus()
+
+    def deadline(self):
+        return self.due.date().toPython() if self.has_due.isChecked() else None
+
+    def update_suggestion(self):
+        level = suggested_priority(self.urgency.currentIndex() + 1, self.importance.currentIndex() + 1,
+                                   self.deadline(), date.today())
+        self.priority.setItemText(0, f"Suggested · {level}")
+        self.priority.setToolTip("A deadline by tomorrow raises urgency. High urgency and medium or high importance suggest High. Low importance with lower urgency suggests Low.")
+
+    def save(self):
+        task = TaskInput(self.title.text(), self.description.toPlainText(), self.category.currentText(),
+                         self.urgency.currentIndex() + 1, self.importance.currentIndex() + 1,
+                         self.priority.currentText() if self.priority.currentIndex() else None,
+                         self.estimate.value() or None, self.deadline())
+        if self.window.perform(lambda: self.window.save_task(task, self.task["id"] if self.task else None, self.scheduled), parent=self):
+            self.accept()
+
+
+def task_row(window, task, compact=False, extra=None):
+    row = QHBoxLayout()
+    row.setSpacing(10)
+    checked = QCheckBox()
+    checked.setChecked(bool(task["completed_at"]))
+    checked.setAccessibleName(f"Complete {task['title']}")
+    checked.toggled.connect(lambda value: window.toggle_task(task["id"], value, checked))
+    row.addWidget(checked, alignment=Qt.AlignTop)
+    text = QVBoxLayout()
+    text.setSpacing(2)
+    title = label(task["title"], wrap=True)
+    title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+    text.addWidget(title)
+    priority = label(task["priority"], "meta")
+    priority.setProperty("tone", task["priority"])
+    details = [task["category"]] if task["category"] else []
+    if task["due"]:
+        details.append(f"Due {date_text(task['due'])}")
+    if task["estimate"]:
+        details.append(format_duration(task["estimate"] * 60))
+    if compact:
+        details.insert(0, task["priority"])
+    if details:
+        text.addWidget(label(" · ".join(details), "meta", True))
+    row.addLayout(text, 1)
+    if not compact:
+        row.addWidget(priority)
+    if extra:
+        row.addWidget(extra)
+    edit = button("Edit", lambda: window.edit_task(task["id"]))
+    edit.setAccessibleName(f"Edit {task['title']}")
+    row.addWidget(edit)
+    return row
+
+
+def tasks_page(window):
+    widget, layout = page("My Tasks", "Keep assignments, projects, and everyday errands in one place.")
+    controls = QHBoxLayout()
+    search = QLineEdit(window.task_search)
+    search.setAccessibleName("Search tasks")
+    search.setPlaceholderText("Search tasks")
+    controls.addWidget(search, 1)
+    state = QComboBox()
+    state.setAccessibleName("Task status filter")
+    state.addItems(["All", "Today", "Upcoming", "Completed"])
+    state.setCurrentText(window.task_filter)
+    controls.addWidget(state)
+    category = QComboBox()
+    category.setAccessibleName("Task category filter")
+    category.addItem("All categories", None)
+    for name in window.tasks.categories():
+        category.addItem(name, name)
+    category.setCurrentIndex(max(0, category.findData(window.category_filter)))
+    controls.addWidget(category)
+    controls.addWidget(button("Add task", window.edit_task, "primary"))
+    layout.addLayout(controls)
+    results = QWidget()
+    rows = QVBoxLayout(results)
+    rows.setContentsMargins(0, 0, 0, 0)
+    layout.addWidget(results)
+    layout.addStretch()
+    tasks = window.tasks.list()
+
+    def render(*_):
+        window.task_search = search.text()
+        window.task_filter = state.currentText()
+        window.category_filter = category.currentData()
+        query = window.task_search.strip().casefold()
+        today = date.today()
+        while rows.count():
+            old = rows.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        visible = []
+        for task in tasks:
+            matches = {"Today": window.tasks.is_today(task, today), "Upcoming": window.tasks.is_upcoming(task, today),
+                       "Completed": bool(task["completed_at"]), "All": True}
+            if not matches[window.task_filter] or (window.category_filter and task["category"] != window.category_filter):
+                continue
+            if query and not any(query in task[key].casefold() for key in ("title", "description", "category")):
+                continue
+            visible.append(task)
+        panel, body = card()
+        rows.addWidget(panel)
+        if not visible:
+            if tasks:
+                empty(body, "No matching tasks", "Try a different search or filter.")
+            else:
+                empty(body, "Make room for your first task", "A title is enough to get started.")
+            return
+        body.addWidget(label(f"{len(visible)} {'task' if len(visible) == 1 else 'tasks'}", "meta"))
+        for task in visible:
+            body.addWidget(rule())
+            remove = button("Delete", lambda task=task: window.delete_task(task))
+            remove.setAccessibleName(f"Delete {task['title']}")
+            body.addLayout(task_row(window, task, extra=remove))
+
+    search.textChanged.connect(render)
+    state.currentIndexChanged.connect(render)
+    category.currentIndexChanged.connect(render)
+    render()
+    return widget

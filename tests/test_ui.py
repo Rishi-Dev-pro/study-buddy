@@ -4,9 +4,11 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLineEdit
 
 from dayflow.database import Database
+from dayflow.tasks import TaskInput
+from dayflow.ui.tasks import TaskDialog
 from dayflow.ui.window import MainWindow
 
 
@@ -29,5 +31,26 @@ def test_navigation_preserves_running_timer(app, tmp_path):
     assert window.timer.display() == "24:00"
     assert window.ticker.isActive()
     window.timer_reset()
+    window.close()
+    db.close()
+
+
+def test_task_dialog_search_and_focus_link(app, tmp_path):
+    db = Database(tmp_path / "app.sqlite3")
+    window = MainWindow(db)
+    dialog = TaskDialog(window)
+    dialog.title.setText("Read chapter 4")
+    dialog.save()
+    assert dialog.result() == TaskDialog.Accepted
+    window.tasks.save(TaskInput("Practice guitar"))
+    window.navigate("My Tasks")
+    search = window.pages["My Tasks"].findChild(QLineEdit)
+    search.setText("chapter")
+    assert window.task_search == "chapter"
+    window.navigate("Today")
+    from dayflow.ui.focus import FocusPanel
+    panel = window.pages["Today"].findChild(FocusPanel)
+    panel.task.setCurrentIndex(panel.task.findText("Read chapter 4"))
+    assert window.tasks.get(window.timer.task_id)["title"] == "Read chapter 4"
     window.close()
     db.close()

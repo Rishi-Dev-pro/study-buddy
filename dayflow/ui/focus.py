@@ -21,6 +21,17 @@ class FocusPanel(QFrame):
         self.mode.setCurrentIndex(self.mode.findData(timer.mode))
         self.mode.currentIndexChanged.connect(self.change_mode)
         layout.addWidget(self.mode)
+        self.task = QComboBox()
+        self.task.setAccessibleName("Focus session task")
+        self.task.addItem("Link a task (optional)", None)
+        for task in window.tasks.list():
+            if not task["completed_at"] or task["id"] == timer.task_id:
+                self.task.addItem(task["title"], task["id"])
+        if timer.task_id is not None and self.task.findData(timer.task_id) == -1:
+            self.task.addItem("Deleted task", timer.task_id)
+        self.task.setCurrentIndex(max(0, self.task.findData(timer.task_id)))
+        self.task.currentIndexChanged.connect(self.change_task)
+        layout.addWidget(self.task)
         self.clock = label(timer.display(), "clock")
         self.clock.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.clock)
@@ -40,6 +51,7 @@ class FocusPanel(QFrame):
         row.addWidget(self.stop)
         row.addWidget(self.reset)
         layout.addLayout(row)
+        layout.addStretch()
         window.timer_changed.connect(self.render)
         self.render()
 
@@ -48,6 +60,9 @@ class FocusPanel(QFrame):
         self.window.timer.mode = self.mode.currentData()
         self.window.timer_changed.emit()
 
+    def change_task(self):
+        self.window.timer.task_id = self.task.currentData()
+
     def render(self):
         timer = self.window.timer
         self.clock.setText(timer.display())
@@ -55,6 +70,7 @@ class FocusPanel(QFrame):
         pending = timer.state == "pending"
         countdown = timer.mode == "focus"
         self.mode.setEnabled(not working and not pending)
+        self.task.setEnabled(not working and not pending)
         self.primary.setText({"running": "Pause", "paused": "Resume", "pending": "Retry save",
                               "finished": "Start again"}.get(timer.state, "Start"))
         self.stop.setVisible(not countdown)
