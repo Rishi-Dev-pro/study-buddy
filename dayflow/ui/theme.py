@@ -45,11 +45,15 @@ def apply_theme(app, name):
         QPushButton:focus, QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QDateEdit:focus,
         QComboBox:focus, QCheckBox:focus {{ border: 1px solid {c['accent']}; }}
         QCheckBox {{ border: 1px solid transparent; padding: 2px; }}
+        QCheckBox::indicator:unchecked {{ width: 13px; height: 13px; border: 1px solid {c['muted']};
+                                          border-radius: 3px; background: {c['surface']}; }}
+        QCheckBox::indicator:unchecked:hover {{ border-color: {c['accent']}; background: {c['tint']}; }}
         QPushButton:disabled, QComboBox:disabled {{ color: {c['muted']}; background: {c['rail']}; }}
         QPushButton[kind='primary'] {{ background: {c['accent']}; color: {on_accent}; border-color: {c['accent']}; }}
         QPushButton[kind='primary']:hover {{ background: {c['hover']}; }}
         QPushButton[kind='primary']:pressed {{ background: {c['pressed']}; }}
         QPushButton[kind='primary']:focus {{ border: 2px solid {c['ink']}; padding: 5px 11px; }}
+        QPushButton[kind='primary']:disabled {{ color: {c['muted']}; background: {c['rail']}; border-color: {c['line']}; }}
         QPushButton[kind='nav'] {{ background: transparent; text-align: left; border: 1px solid transparent;
                                   padding: 9px 12px; font-weight: 500; }}
         QPushButton[kind='nav']:hover, QPushButton[kind='nav']:checked {{ background: {c['tint']}; }}

@@ -2,9 +2,11 @@ import os
 
 import pytest
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if os.name != "nt":
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QPushButton
 
 from dayflow.database import Database
 from dayflow.tasks import TaskInput
@@ -74,5 +76,37 @@ def test_task_dialog_search_and_focus_link(app, tmp_path):
     panel = window.pages["Today"].findChild(FocusPanel)
     panel.task.setCurrentIndex(panel.task.findText("Read chapter 4"))
     assert window.tasks.get(window.timer.task_id)["title"] == "Read chapter 4"
+    window.close()
+    db.close()
+
+
+def test_tomorrow_review_at_minimum_window_size(app, tmp_path):
+    db = Database(tmp_path / "app.sqlite3")
+    window = MainWindow(db)
+    task_id = window.tasks.save(TaskInput("Read the assigned chapter", estimate=30))
+    stay = window.tasks.save(TaskInput("Keep on today’s list"))
+    window.resize(800, 570)
+    window.setAttribute(Qt.WA_DontShowOnScreen)
+    window.show()
+    for name, scroller in window.pages.items():
+        window.navigate(name)
+        app.processEvents()
+        if os.name == "nt" and app.platformName() == "windows":
+            assert scroller.horizontalScrollBar().maximum() == 0, name
+    window.navigate("Tomorrow")
+    scroller = window.pages["Tomorrow"]
+    check = next(box for box in scroller.findChildren(QCheckBox) if box.accessibleName().startswith("Move Read"))
+    move = next(item for item in scroller.findChildren(QPushButton) if item.text() == "Move selected to tomorrow")
+    assert not move.isEnabled()
+    check.click()
+    assert move.isEnabled()
+    move.click()
+    app.processEvents()
+    assert window.tasks.get(task_id)["scheduled"] is not None
+    assert window.tasks.get(stay)["scheduled"] is None
+    schedule = next(item for item in scroller.findChildren(QPushButton) if item.menu())
+    schedule.menu().actions()[-1].trigger()
+    app.processEvents()
+    assert window.tasks.get(task_id)["scheduled"] is None
     window.close()
     db.close()

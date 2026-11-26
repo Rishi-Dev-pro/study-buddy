@@ -20,8 +20,9 @@ class FocusPanel(QFrame):
         self.mode.addItem("Stopwatch", "stopwatch")
         self.mode.setCurrentIndex(self.mode.findData(timer.mode))
         self.mode.currentIndexChanged.connect(self.change_mode)
-        layout.addWidget(self.mode)
         self.task = QComboBox()
+        self.task.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.task.setMinimumContentsLength(17)
         self.task.setAccessibleName("Focus session task")
         self.task.addItem("Link a task (optional)", None)
         for task in window.tasks.list():
@@ -31,7 +32,14 @@ class FocusPanel(QFrame):
             self.task.addItem("Deleted task", timer.task_id)
         self.task.setCurrentIndex(max(0, self.task.findData(timer.task_id)))
         self.task.currentIndexChanged.connect(self.change_task)
-        layout.addWidget(self.task)
+        if window.compact:
+            selectors = QHBoxLayout()
+            selectors.addWidget(self.mode, 1)
+            selectors.addWidget(self.task, 1)
+            layout.addLayout(selectors)
+        else:
+            layout.addWidget(self.mode)
+            layout.addWidget(self.task)
         self.clock = label(timer.display(), "clock")
         self.clock.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.clock)

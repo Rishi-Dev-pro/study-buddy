@@ -165,6 +165,9 @@ def tasks_page(window):
     controls.addWidget(state)
     category = QComboBox()
     category.setAccessibleName("Task category filter")
+    category.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+    category.setMinimumContentsLength(12)
+    category.setMaximumWidth(175)
     category.addItem("All categories", None)
     for name in window.tasks.categories():
         category.addItem(name, name)

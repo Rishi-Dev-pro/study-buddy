@@ -4,12 +4,12 @@ from datetime import date, datetime
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel,
     QMainWindow, QMessageBox, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from dayflow import __version__
-from dayflow.ui.components import NAV, button, card, empty, icon, label, logo_pixmap, page, rule
+from dayflow.ui.components import NAV, button, card, empty, icon, label, logo_pixmap, metric_grid, page, rule
 from dayflow.timer import Timer, format_duration
 from dayflow.tasks import Tasks
 from dayflow.routines import Routines
@@ -27,6 +27,7 @@ class MainWindow(QMainWindow):
     def __init__(self, db):
         super().__init__()
         self.db = db
+        self.compact = False
         self.tasks = Tasks(db)
         self.routines = Routines(db)
         self.task_search = ""
@@ -72,6 +73,10 @@ class MainWindow(QMainWindow):
             self.nav.addButton(item, index)
             if name == "Settings":
                 side.addStretch(1)
+                self.timer_link = button("", lambda: self.navigate("Today"), "nav")
+                self.timer_link.setAccessibleName("Return to the running timer")
+                self.timer_link.hide()
+                side.addWidget(self.timer_link)
                 side.addWidget(rule())
                 side.addSpacing(7)
             side.addWidget(item)
@@ -88,6 +93,7 @@ class MainWindow(QMainWindow):
         shortcut.activated.connect(self.edit_task)
         self.setCentralWidget(root)
         apply_theme(QApplication.instance(), self.db.setting("theme", "Light"))
+        self.timer_changed.connect(self.update_timer_link)
         start = self.db.setting("last_page", "Today") if self.db.setting("startup", "Today") == "Last page" else "Today"
         self.navigate(start if start in self.pages else "Today")
 
@@ -97,9 +103,12 @@ class MainWindow(QMainWindow):
         self.current_page = name
         self.stack.setCurrentIndex(index)
         self.refresh()
+        self.update_timer_link()
 
     def refresh(self):
         name = self.current_page
+        if name == "Today":
+            self.focus_total = None
         factory = {"Today": self.today, "My Tasks": lambda: tasks_page(self),
                    "Daily Routine": lambda: routine_page(self), "Tomorrow": lambda: planner_page(self),
                    "Insights": lambda: insights_page(self), "Settings": self.settings}.get(name)
@@ -118,6 +127,14 @@ class MainWindow(QMainWindow):
         outer.addWidget(widget, 1)
         self.pages[name].setWidget(canvas)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        compact = event.size().width() < 1000
+        if self.compact != compact:
+            self.compact = compact
+            if getattr(self, "current_page", None) in ("Today", "Insights"):
+                self.refresh()
+
     def check_day(self):
         today = date.today()
         if today != self.display_day:
@@ -132,22 +149,15 @@ class MainWindow(QMainWindow):
         greeting = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 18 else "Good evening"
         detail = f"You’ve completed {completed} {'task' if completed == 1 else 'tasks'} today." if completed else "Here’s how your day is shaping up."
         widget, layout = page(greeting, detail, now.strftime("%A, %B %d").upper())
-        metrics = QGridLayout()
-        metrics.setSpacing(12)
         focus = format_duration(self.db.focus_seconds(now.date(), now.date()))
         done, total = self.routines.progress(now.date())
-        for index, (caption, value) in enumerate((('Completed', str(completed)), ('Remaining', str(len(priorities))), ('Focus today', focus), ('Daily routine', f'{done} / {total}'))):
-            panel, body = card(margin=15)
-            body.setSpacing(2)
-            body.addWidget(label(caption, "meta"))
-            number = label(value, "number")
-            body.addWidget(number)
-            if caption == "Focus today":
-                self.focus_total = number
-            metrics.addWidget(panel, 0, index)
-            metrics.setColumnStretch(index, 1)
+        metrics, numbers = metric_grid((
+            ("Completed", str(completed)), ("Remaining", str(len(priorities))),
+            ("Focus today", focus), ("Daily routine", f"{done} / {total}"),
+        ))
+        self.focus_total = numbers["Focus today"]
         layout.addLayout(metrics)
-        columns = QHBoxLayout()
+        columns = QVBoxLayout() if self.compact else QHBoxLayout()
         columns.setSpacing(16)
         left, body = card()
         header = QHBoxLayout()
@@ -165,8 +175,12 @@ class MainWindow(QMainWindow):
             body.addSpacing(18)
             empty(body, "A clear slate", "Add something you want to work on today.")
         body.addStretch(1)
-        columns.addWidget(left, 3)
-        columns.addWidget(self.focus_panel(), 2)
+        if self.compact:
+            columns.addWidget(self.focus_panel())
+            columns.addWidget(left)
+        else:
+            columns.addWidget(left, 3)
+            columns.addWidget(self.focus_panel(), 2)
         layout.addLayout(columns)
         layout.addStretch()
         return widget
@@ -202,6 +216,15 @@ class MainWindow(QMainWindow):
     def focus_panel(self):
         return FocusPanel(self)
 
+    def update_timer_link(self):
+        state = self.timer.state
+        active = state in ("running", "paused", "pending") and self.current_page != "Today"
+        self.timer_link.setVisible(active)
+        if active:
+            suffix = {"running": "Focus" if self.timer.mode == "focus" else "Stopwatch", "paused": "Paused",
+                      "pending": "Save session"}[state]
+            self.timer_link.setText(f"{self.timer.display()}  ·  {suffix}")
+
     def timer_primary(self):
         if self.timer.pending:
             self.save_session()
@@ -235,7 +258,7 @@ class MainWindow(QMainWindow):
         self.ticker.stop()
         if self.perform(lambda: self.db.record_session(session)):
             self.timer.saved()
-            if self.current_page == "Today":
+            if self.current_page == "Today" and self.focus_total is not None:
                 today = datetime.now().date()
                 self.focus_total.setText(format_duration(self.db.focus_seconds(today, today)))
             if session.mode == "focus" and self.db.setting("notifications", "on") == "on":

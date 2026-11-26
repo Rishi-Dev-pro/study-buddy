@@ -1,6 +1,6 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QPainter, QColor, QPen, QPixmap
-from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 
 NAV = {"Today": "\ue80f", "My Tasks": "\ue73a", "Daily Routine": "\ue8fd",
@@ -90,3 +90,21 @@ def empty(layout, title, detail, action=None):
     layout.addWidget(label(detail, "meta", True))
     if action:
         layout.addWidget(action, alignment=Qt.AlignLeft)
+
+
+def metric_grid(items, compact=False):
+    grid = QGridLayout()
+    grid.setSpacing(12)
+    numbers = {}
+    columns = 2 if compact else 4
+    for index, (caption, value) in enumerate(items):
+        panel, body = card(margin=15)
+        body.setSpacing(2)
+        body.addWidget(label(caption, "meta", True))
+        number = label(value, "number")
+        numbers[caption] = number
+        body.addWidget(number)
+        row, column = divmod(index, columns)
+        grid.addWidget(panel, row, column)
+        grid.setColumnStretch(column, 1)
+    return grid, numbers

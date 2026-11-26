@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QWidget
 
 from dayflow.insights import recent_history
 from dayflow.timer import format_duration
-from dayflow.ui.components import card, label, page, rule
+from dayflow.ui.components import card, label, metric_grid, page, rule
 
 
 def insights_page(window):
@@ -17,18 +17,10 @@ def insights_page(window):
     weekly = window.db.focus_seconds(monday, today)
     completed = window.db.rows("SELECT COUNT(*) FROM tasks WHERE completed_at IS NOT NULL")[0][0]
     widget, layout = page("Insights", "See where your time and effort went.")
-    metrics = QGridLayout()
-    metrics.setSpacing(12)
-    for index, (caption, value) in enumerate((
+    metrics, _ = metric_grid((
         ("Tasks completed", str(completed)), ("Focus today", format_duration(current.focus_seconds)),
         ("Focus this week", format_duration(weekly)), ("Routine today", f"{current.routines_done} / {current.routines_total}"),
-    )):
-        panel, body = card(margin=15)
-        body.setSpacing(2)
-        body.addWidget(label(caption, "meta"))
-        body.addWidget(label(value, "number"))
-        metrics.addWidget(panel, 0, index)
-        metrics.setColumnStretch(index, 1)
+    ), window.compact)
     layout.addLayout(metrics)
     panel, body = card()
     header = QHBoxLayout()
