@@ -1,18 +1,20 @@
 import sqlite3
 from datetime import date, datetime
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QMainWindow, QMessageBox, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from dayflow import __version__
 from dayflow.ui.components import NAV, button, card, empty, icon, label, logo_pixmap, page, rule
 from dayflow.timer import Timer, format_duration
 from dayflow.tasks import Tasks
 from dayflow.routines import Routines
 from dayflow.ui.focus import FocusPanel
+from dayflow.ui.insights import insights_page
 from dayflow.ui.planner import planner_page
 from dayflow.ui.routines import routine_page
 from dayflow.ui.tasks import TaskDialog, task_row, tasks_page
@@ -86,7 +88,8 @@ class MainWindow(QMainWindow):
         shortcut.activated.connect(self.edit_task)
         self.setCentralWidget(root)
         apply_theme(QApplication.instance(), self.db.setting("theme", "Light"))
-        self.navigate("Today")
+        start = self.db.setting("last_page", "Today") if self.db.setting("startup", "Today") == "Last page" else "Today"
+        self.navigate(start if start in self.pages else "Today")
 
     def navigate(self, name):
         index = list(self.pages).index(name)
@@ -99,7 +102,7 @@ class MainWindow(QMainWindow):
         name = self.current_page
         factory = {"Today": self.today, "My Tasks": lambda: tasks_page(self),
                    "Daily Routine": lambda: routine_page(self), "Tomorrow": lambda: planner_page(self),
-                   "Settings": self.settings}.get(name)
+                   "Insights": lambda: insights_page(self), "Settings": self.settings}.get(name)
         try:
             widget = factory() if factory else page(name, "")[0]
         except sqlite3.Error as error:
@@ -256,8 +259,62 @@ class MainWindow(QMainWindow):
         row.addWidget(options)
         body.addLayout(row)
         layout.addWidget(panel)
+        panel, body = card()
+        body.addWidget(label("Startup and notifications", "heading"))
+        row = QHBoxLayout()
+        startup_label = label("Open DayFlow on")
+        row.addWidget(startup_label, 1)
+        startup = QComboBox()
+        startup.addItems(["Today", "Last page"])
+        startup.setMinimumWidth(135)
+        startup.setCurrentText(self.db.setting("startup", "Today"))
+        startup_label.setBuddy(startup)
+        startup.currentTextChanged.connect(lambda value: self.save_preference("startup", value))
+        row.addWidget(startup)
+        body.addLayout(row)
+        notifications = QCheckBox("Play a sound and alert the taskbar when focus ends")
+        notifications.setChecked(self.db.setting("notifications", "on") == "on")
+        notifications.toggled.connect(lambda checked: self.save_preference("notifications", "on" if checked else "off"))
+        body.addWidget(notifications)
+        layout.addWidget(panel)
+        panel, body = card()
+        row = QHBoxLayout()
+        row.addWidget(label("Local data", "heading"), 1)
+        row.addWidget(button("Open folder", self.open_database_folder))
+        body.addLayout(row)
+        path = label(str(self.db.path), "meta", True)
+        path.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
+        body.addWidget(path)
+        body.addWidget(rule())
+        body.addWidget(label(f"DayFlow {__version__}", "heading"))
+        body.addWidget(label("An offline productivity companion for students.", "meta", True))
+        layout.addWidget(panel)
         layout.addStretch()
         return widget
+
+    def open_database_folder(self):
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.db.path.parent))):
+            QMessageBox.warning(self, "DayFlow", "The database folder couldn’t be opened.")
+
+    def save_preference(self, key, value):
+        if not self.perform(lambda: self.db.set_setting(key, value)):
+            QTimer.singleShot(0, self.refresh)
+
+    def closeEvent(self, event):
+        if self.timer.poll():
+            self.save_session()
+        if self.isVisible() and self.timer.state in ("running", "paused", "pending"):
+            choice = QMessageBox.question(self, "Close DayFlow?", "Close DayFlow and give up this unsaved session?",
+                                          QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
+            if choice != QMessageBox.Yes:
+                event.ignore()
+                return
+        if not self.perform(lambda: self.db.set_setting("last_page", self.current_page)):
+            event.ignore()
+            return
+        self.ticker.stop()
+        self.calendar_ticker.stop()
+        super().closeEvent(event)
 
     def save_theme(self, name, options):
         if self.perform(lambda: self.db.set_setting("theme", name)):
