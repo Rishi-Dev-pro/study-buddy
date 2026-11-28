@@ -20,7 +20,7 @@ def today_page(window):
     done, total = window.routines.progress(today)
     greeting = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 18 else "Good evening"
 
-    widget, layout = page(None, None)
+    widget, layout = page()
     hero, hero_body = card("hero", margin=17 if window.compact else 23)
     heading = QHBoxLayout()
     heading.setSpacing(14)

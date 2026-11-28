@@ -48,9 +48,11 @@ class AnalogClock(QWidget):
             painter.setBrush(palette.base())
             painter.setPen(QPen(palette.mid().color(), 1))
             painter.drawEllipse(QPointF(), 60, 60)
+            minute_tick = palette.color(QPalette.PlaceholderText)
+            minute_tick.setAlphaF(0.53)
             for index in range(60):
                 hour = index % 5 == 0
-                painter.setPen(QPen(palette.text().color() if hour else palette.mid().color(),
+                painter.setPen(QPen(palette.text().color() if hour else minute_tick,
                                     1.35 if hour else 0.75, Qt.SolidLine, Qt.RoundCap))
                 painter.drawLine(dial_point(index * 6, 52 if hour else 55), dial_point(index * 6, 56))
             font = QFont(self.font())

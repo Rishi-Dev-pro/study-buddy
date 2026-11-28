@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel, QLineE
 
 from dayflow.database import Database
 from dayflow.tasks import TaskInput
+from dayflow.ui.focus import FocusPanel
 from dayflow.ui.tasks import TaskDialog
 from dayflow.ui.theme import DARK, FAMILIES
 from dayflow.ui.window import MainWindow
@@ -58,6 +59,29 @@ def test_each_sidebar_button_opens_its_page(app, tmp_path):
     db.close()
 
 
+def test_stopwatch_controls_record_a_linked_session(app, tmp_path):
+    db = Database(tmp_path / "app.sqlite3")
+    window = MainWindow(db)
+    task_id = window.tasks.save(TaskInput("Review notes"))
+    window.refresh()
+    panel = window.pages["Today"].findChild(FocusPanel)
+    now = 0
+    window.timer.clock = lambda: now
+    panel.mode.findChild(QPushButton, "Timer mode-stopwatch").click()
+    assert panel.dial.value.text() == "00:00"
+    panel.task.setCurrentIndex(panel.task.findData(task_id))
+    panel.primary.click()
+    now = 12
+    panel.primary.click()
+    assert panel.primary.text() == "Resume"
+    assert panel.dial.value.text() == "00:12"
+    panel.stop.click()
+    assert db.rows("SELECT mode, duration, task_id FROM focus_sessions")[0][:] == ("stopwatch", 12, task_id)
+    assert panel.message.text() == "Session saved."
+    window.close()
+    db.close()
+
+
 def test_theme_and_start_page_persist(app, tmp_path):
     path = tmp_path / "app.sqlite3"
     db = Database(path)
@@ -97,7 +121,6 @@ def test_task_dialog_search_and_focus_link(app, tmp_path):
     search.setText("chapter")
     assert window.task_search == "chapter"
     window.navigate("Today")
-    from dayflow.ui.focus import FocusPanel
     panel = window.pages["Today"].findChild(FocusPanel)
     panel.task.setCurrentIndex(panel.task.findText("Read chapter 4"))
     assert window.tasks.get(window.timer.task_id)["title"] == "Read chapter 4"

@@ -82,6 +82,11 @@ def stylesheet(c):
         QWidget {{ color: {c['text_primary']}; font-family: 'Segoe UI'; font-size: 14px; }}
         QMainWindow, QDialog, QMessageBox, QScrollArea, #canvas {{ background: {c['background']}; }}
         QScrollArea {{ border: 0; }}
+        QScrollBar:vertical {{ background: {c['background']}; width: 11px; margin: 1px; }}
+        QScrollBar::handle:vertical {{ background: {c['control_border']}; min-height: 24px; border: 2px solid {c['background']}; border-radius: 5px; }}
+        QScrollBar::handle:vertical:hover {{ background: {c['accent']}; }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
         #sidebar {{ background: {c['sidebar']}; border-right: 1px solid {c['border']}; }}
         QLabel[role='brand'] {{ font-size: 22px; font-weight: 750; }}
         QLabel[role='title'] {{ font-family: Georgia; font-size: 34px; font-weight: 500; }}
@@ -122,11 +127,12 @@ def stylesheet(c):
         QPushButton[kind='primary']:focus {{ border: 2px solid {c['text_primary']}; padding: 5px 11px; }}
         QPushButton[kind='primary']:disabled {{ color: {c['text_secondary']}; background: {c['surface_secondary']}; border-color: {c['border']}; }}
         QPushButton[kind='nav'], QPushButton[kind='quiet'], QPushButton[kind='tab'] {{ background: transparent; border-color: transparent; }}
-        QPushButton[kind='nav'] {{ text-align: left; padding: 9px 12px; font-weight: 550; }}
+        QPushButton[kind='nav'] {{ text-align: left; padding: 9px 12px; font-weight: 500; }}
         QPushButton[kind='nav']:hover, QPushButton[kind='quiet']:hover, QPushButton[kind='tab']:hover {{ background: {c['hover']}; }}
         QPushButton[kind='nav']:checked, QPushButton[kind='tab']:checked {{
             background: {c['selected']}; color: {c['accent']}; font-weight: 700; }}
         QPushButton[kind='nav']:checked {{ border-left: 3px solid {c['accent']}; padding-left: 10px; }}
+        QPushButton[kind='tab']:disabled {{ color: {c['text_secondary']}; }}
         QPushButton[kind='nav']:focus, QPushButton[kind='quiet']:focus, QPushButton[kind='tab']:focus,
         QPushButton[kind='swatch']:checked, QPushButton[kind='swatch']:focus {{ border-color: {c['accent']}; }}
         QPushButton[kind='swatch']:checked {{ background: {c['accent_soft']}; }}

@@ -1,5 +1,5 @@
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 
 def label(text, role="", wrap=False):
@@ -53,7 +53,7 @@ def rule():
     return widget
 
 
-def page(title, detail, eyebrow=None, action=None):
+def page(title=None, detail="", action=None):
     widget = QWidget()
     widget.setMaximumWidth(1260)
     layout = QVBoxLayout(widget)
@@ -62,8 +62,6 @@ def page(title, detail, eyebrow=None, action=None):
     if title is not None:
         header = QVBoxLayout()
         header.setSpacing(4)
-        if eyebrow:
-            header.addWidget(label(eyebrow, "eyebrow"))
         header.addWidget(label(title, "title"))
         header.addWidget(label(detail, "meta", True))
         top = QHBoxLayout()
@@ -79,21 +77,3 @@ def empty(layout, title, detail, action=None):
     layout.addWidget(label(detail, "meta", True))
     if action:
         layout.addWidget(action, alignment=Qt.AlignLeft)
-
-
-def metric_grid(items, compact=False):
-    grid = QGridLayout()
-    grid.setSpacing(12)
-    numbers = {}
-    columns = 2 if compact else 4
-    for index, (caption, value) in enumerate(items):
-        panel, body = card(margin=15)
-        body.setSpacing(2)
-        body.addWidget(label(caption, "meta", True))
-        number = label(value, "number")
-        numbers[caption] = number
-        body.addWidget(number)
-        row, column = divmod(index, columns)
-        grid.addWidget(panel, row, column)
-        grid.setColumnStretch(column, 1)
-    return grid, numbers

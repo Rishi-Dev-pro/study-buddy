@@ -100,7 +100,10 @@ class MainWindow(QMainWindow):
     def navigate(self, name):
         index = list(self.pages).index(name)
         changed = getattr(self, "current_page", None) != name
-        self.nav.button(index).setChecked(True)
+        item = self.nav.button(index)
+        item.setChecked(True)
+        if self.focusWidget() in self.nav.buttons():
+            item.setFocus(Qt.OtherFocusReason)
         self.current_page = name
         self.stack.setCurrentIndex(index)
         self.refresh()

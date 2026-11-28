@@ -180,8 +180,8 @@ def tasks_page(window):
     widget, layout = page("My Tasks", "Find, sort, and update your tasks.",
                           action=button("Add task", window.edit_task, "primary"))
     controls = QHBoxLayout()
-    states = dict.fromkeys(("All", "Today", "Upcoming", "Completed"))
-    layout.addWidget(segments({name: name for name in states}, window.task_filter, lambda value: render(value), "Task filter"),
+    states = {name: name for name in ("All", "Today", "Upcoming", "Completed")}
+    layout.addWidget(segments(states, window.task_filter, lambda value: render(value), "Task filter"),
                      alignment=Qt.AlignLeft)
     search = QLineEdit(window.task_search)
     search.setAccessibleName("Search tasks")

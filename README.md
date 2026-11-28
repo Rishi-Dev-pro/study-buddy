@@ -10,13 +10,13 @@ For a desktop shortcut, right-click `DayFlow.exe`, then choose **Send to → Des
 
 ## Use DayFlow
 
-- **Today** shows your open priorities, completions, focus time, and routine progress. A task scheduled for today or an earlier day appears here. An unscheduled task appears here when it has no deadline or its deadline is today or earlier.
+- **Today** shows local time on a live analog clock alongside your priorities, completions, focus time, and routine progress. A task scheduled for today or an earlier day appears here. An unscheduled task appears here when it has no deadline or its deadline is today or earlier.
 - **Focus space** offers a 25-minute countdown and a stopwatch. Choose an optional task before starting. The countdown saves on completion. Use **Record** to stop and save a stopwatch session. An active timer continues while DayFlow is open, including when minimized or on another page.
 - **My Tasks** supports search, category and date filters, completion and reopening, and editing. A title is enough to add a task. A deadline today or tomorrow raises suggested urgency. You can override the suggested priority.
-- **Daily Routine** records each day’s checklist independently and saves prior completion history.
+- **Daily Routine** records each day’s checklist independently. Use **Completion history** to review the previous seven days.
 - **Tomorrow** shows explicitly scheduled tasks alongside an end-of-day review. Select the unfinished tasks you want to move. A scheduled day tells you when you plan to work on the task, and the deadline records when it’s due. Workload sums estimates for unfinished items. Under two hours is light, two to four hours is balanced, and over four hours is heavy.
 - **Insights** summarizes recorded activity over the last seven days. The weekly total starts Monday. Focus sessions count toward the date they end.
-- **Settings** controls the light or dark theme, the page opened at startup, and focus alerts. It also displays the database path.
+- **Settings** lets you combine Light or Dark appearance with Rose / Coral, Sky Blue, Sunshine, Lavender, Mint, or Peach. Both choices apply immediately and are saved locally. Settings also controls the startup page and focus alerts and shows the database path.
 
 Use **Ctrl+N** to add a task and **Ctrl+1** through **Ctrl+6** to switch pages.
 

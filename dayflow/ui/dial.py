@@ -25,9 +25,11 @@ class ProgressDial(QWidget):
     def paintEvent(self, event):
         bounds = QRectF(self.rect()).adjusted(5, 5, -5, -5)
         palette = self.palette()
+        track = palette.color(QPalette.PlaceholderText)
+        track.setAlphaF(0.34)
         with QPainter(self) as painter:
             painter.setRenderHint(QPainter.Antialiasing)
-            painter.setPen(QPen(palette.color(QPalette.Mid), 5))
+            painter.setPen(QPen(track, 5))
             painter.drawEllipse(bounds)
             progress = min(1, max(0, self.fraction()))
             if progress:
