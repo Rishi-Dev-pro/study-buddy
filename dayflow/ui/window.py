@@ -143,10 +143,10 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        compact = event.size().width() < 1000
+        compact = event.size().width() < 1090
         if self.compact != compact:
             self.compact = compact
-            if getattr(self, "current_page", None) in ("Today", "Insights", "Settings"):
+            if getattr(self, "current_page", None) in ("Today", "Daily Routine", "Tomorrow", "Insights", "Settings"):
                 self.refresh()
 
     def check_day(self):

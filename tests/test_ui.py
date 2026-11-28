@@ -1,4 +1,5 @@
 import os
+from datetime import date, timedelta
 
 import pytest
 
@@ -7,7 +8,7 @@ if os.name != "nt":
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QPushButton
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel, QLineEdit, QPushButton
 
 from dayflow.database import Database
 from dayflow.tasks import TaskInput
@@ -100,6 +101,39 @@ def test_task_dialog_search_and_focus_link(app, tmp_path):
     panel = window.pages["Today"].findChild(FocusPanel)
     panel.task.setCurrentIndex(panel.task.findText("Read chapter 4"))
     assert window.tasks.get(window.timer.task_id)["title"] == "Read chapter 4"
+    window.close()
+    db.close()
+
+
+def test_task_details_and_routine_history(app, tmp_path):
+    db = Database(tmp_path / "app.sqlite3")
+    window = MainWindow(db)
+    window.setAttribute(Qt.WA_DontShowOnScreen)
+    window.show()
+    dialog = TaskDialog(window)
+    dialog.setAttribute(Qt.WA_DontShowOnScreen)
+    dialog.show()
+    assert not dialog.description.isVisible()
+    details = next(button for button in dialog.findChildren(QPushButton) if button.text() == "Add details")
+    QTest.mouseClick(details, Qt.LeftButton)
+    assert dialog.description.isVisible()
+    dialog.title.setText("Practice piano")
+    dialog.estimate.setValue(30)
+    dialog.save()
+    assert window.tasks.list()[0]["estimate"] == 30
+
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    routine = window.routines.save("Practice piano", yesterday)
+    window.routines.complete(routine, yesterday, True)
+    window.navigate("Daily Routine")
+    page = window.pages["Daily Routine"]
+    check = page.findChild(QCheckBox)
+    assert not check.isChecked()
+    assert any("✓  Practice piano" in item.text() for item in page.findChildren(QLabel))
+    QTest.mouseClick(check, Qt.LeftButton)
+    assert window.routines.progress(today) == (1, 1)
+    assert window.routines.progress(yesterday) == (1, 1)
     window.close()
     db.close()
 
