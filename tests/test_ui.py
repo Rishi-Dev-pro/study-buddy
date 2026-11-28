@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QPu
 from dayflow.database import Database
 from dayflow.tasks import TaskInput
 from dayflow.ui.tasks import TaskDialog
-from dayflow.ui.theme import DARK
+from dayflow.ui.theme import DARK, FAMILIES
 from dayflow.ui.window import MainWindow
 
 
@@ -62,9 +62,12 @@ def test_theme_and_start_page_persist(app, tmp_path):
     db = Database(path)
     window = MainWindow(db)
     window.navigate("Settings")
-    theme, startup = window.pages["Settings"].findChildren(QComboBox)
-    theme.setCurrentText("Dark")
-    assert app.palette().window().color().name() == DARK["bg"]
+    settings = window.pages["Settings"]
+    settings.findChild(QPushButton, "Appearance-Dark").click()
+    assert app.palette().window().color().name() == DARK["background"]
+    settings.findChild(QPushButton, "palette-mint").click()
+    assert app.palette().highlight().color().name() == FAMILIES["mint"].dark_accent
+    startup = settings.findChild(QComboBox, "startup-page")
     startup.setCurrentText("Last page")
     window.navigate("Insights")
     window.close()
@@ -73,7 +76,9 @@ def test_theme_and_start_page_persist(app, tmp_path):
     reopened = MainWindow(db)
     assert reopened.current_page == "Insights"
     assert db.setting("theme", "Light") == "Dark"
-    assert app.palette().window().color().name() == DARK["bg"]
+    assert db.setting("accent", "rose") == "mint"
+    assert app.palette().window().color().name() == DARK["background"]
+    assert app.palette().highlight().color().name() == FAMILIES["mint"].dark_accent
     reopened.close()
     db.close()
 

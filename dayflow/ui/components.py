@@ -1,6 +1,6 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QPainter, QColor, QPen, QPixmap
-from PySide6.QtWidgets import QFrame, QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 
 NAV = {"Today": "\ue80f", "My Tasks": "\ue73a", "Daily Routine": "\ue8fd",
@@ -51,6 +51,25 @@ def button(text, action=None, kind=""):
     widget.setCursor(Qt.PointingHandCursor)
     if action:
         widget.clicked.connect(lambda: action())
+    return widget
+
+
+def segments(items, selected, change, accessible_name):
+    widget = QWidget()
+    widget.setAccessibleName(accessible_name)
+    row = QHBoxLayout(widget)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(3)
+    group = QButtonGroup(widget)
+    values = tuple(items)
+    for index, (value, title) in enumerate(items.items()):
+        item = button(title, kind="tab")
+        item.setObjectName(f"{accessible_name}-{value}")
+        item.setCheckable(True)
+        item.setChecked(value == selected)
+        group.addButton(item, index)
+        row.addWidget(item)
+    group.idClicked.connect(lambda index: change(values[index]))
     return widget
 
 

@@ -4,11 +4,10 @@ from datetime import date, datetime
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel,
+    QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QMainWindow, QMessageBox, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from dayflow import __version__
 from dayflow.ui.clock import AnalogClock
 from dayflow.ui.components import NAV, button, card, empty, icon, label, logo_pixmap, metric_grid, page, rule
 from dayflow.timer import Timer, format_duration
@@ -18,6 +17,7 @@ from dayflow.ui.focus import FocusPanel
 from dayflow.ui.insights import insights_page
 from dayflow.ui.planner import planner_page
 from dayflow.ui.routines import routine_page
+from dayflow.ui.settings import settings_page
 from dayflow.ui.tasks import TaskDialog, task_row, tasks_page
 from dayflow.ui.theme import apply_theme
 
@@ -93,7 +93,7 @@ class MainWindow(QMainWindow):
         shortcut = QShortcut(QKeySequence("Ctrl+N"), self)
         shortcut.activated.connect(self.edit_task)
         self.setCentralWidget(root)
-        apply_theme(QApplication.instance(), self.db.setting("theme", "Light"))
+        self.apply_appearance()
         self.timer_changed.connect(self.update_timer_link)
         start = self.db.setting("last_page", "Today") if self.db.setting("startup", "Today") == "Last page" else "Today"
         self.navigate(start if start in self.pages else "Today")
@@ -112,7 +112,7 @@ class MainWindow(QMainWindow):
             self.focus_total = None
         factory = {"Today": self.today, "My Tasks": lambda: tasks_page(self),
                    "Daily Routine": lambda: routine_page(self), "Tomorrow": lambda: planner_page(self),
-                   "Insights": lambda: insights_page(self), "Settings": self.settings}.get(name)
+                   "Insights": lambda: insights_page(self), "Settings": lambda: settings_page(self)}.get(name)
         try:
             widget = factory() if factory else page(name, "")[0]
         except sqlite3.Error as error:
@@ -133,7 +133,7 @@ class MainWindow(QMainWindow):
         compact = event.size().width() < 1000
         if self.compact != compact:
             self.compact = compact
-            if getattr(self, "current_page", None) in ("Today", "Insights"):
+            if getattr(self, "current_page", None) in ("Today", "Insights", "Settings"):
                 self.refresh()
 
     def check_day(self):
@@ -276,55 +276,6 @@ class MainWindow(QMainWindow):
                 QApplication.beep()
                 self.statusBar().showMessage("Focus session saved. Take a short break if you’d like.", 9000)
 
-    def settings(self):
-        widget, layout = page("Settings", "Make DayFlow feel at home on your desktop.")
-        panel, body = card()
-        body.addWidget(label("Appearance", "heading"))
-        row = QHBoxLayout()
-        theme_label = label("Theme")
-        row.addWidget(theme_label, 1)
-        options = QComboBox()
-        options.addItems(["Light", "Dark"])
-        options.setCurrentText(self.db.setting("theme", "Light"))
-        options.setMinimumWidth(135)
-        theme_label.setBuddy(options)
-        options.currentTextChanged.connect(lambda name: self.save_theme(name, options))
-        row.addWidget(options)
-        body.addLayout(row)
-        layout.addWidget(panel)
-        panel, body = card()
-        body.addWidget(label("Startup and notifications", "heading"))
-        row = QHBoxLayout()
-        startup_label = label("Open DayFlow on")
-        row.addWidget(startup_label, 1)
-        startup = QComboBox()
-        startup.addItems(["Today", "Last page"])
-        startup.setMinimumWidth(135)
-        startup.setCurrentText(self.db.setting("startup", "Today"))
-        startup_label.setBuddy(startup)
-        startup.currentTextChanged.connect(lambda value: self.save_preference("startup", value))
-        row.addWidget(startup)
-        body.addLayout(row)
-        notifications = QCheckBox("Play a sound and alert the taskbar when focus ends")
-        notifications.setChecked(self.db.setting("notifications", "on") == "on")
-        notifications.toggled.connect(lambda checked: self.save_preference("notifications", "on" if checked else "off"))
-        body.addWidget(notifications)
-        layout.addWidget(panel)
-        panel, body = card()
-        row = QHBoxLayout()
-        row.addWidget(label("Local data", "heading"), 1)
-        row.addWidget(button("Open folder", self.open_database_folder))
-        body.addLayout(row)
-        path = label(str(self.db.path), "meta", True)
-        path.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
-        body.addWidget(path)
-        body.addWidget(rule())
-        body.addWidget(label(f"DayFlow {__version__}", "heading"))
-        body.addWidget(label("An offline productivity companion for students.", "meta", True))
-        layout.addWidget(panel)
-        layout.addStretch()
-        return widget
-
     def open_database_folder(self):
         if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.db.path.parent))):
             QMessageBox.warning(self, "DayFlow", "The database folder couldn’t be opened.")
@@ -349,13 +300,15 @@ class MainWindow(QMainWindow):
         self.calendar_ticker.stop()
         super().closeEvent(event)
 
-    def save_theme(self, name, options):
-        if self.perform(lambda: self.db.set_setting("theme", name)):
-            apply_theme(QApplication.instance(), name)
-        else:
-            options.blockSignals(True)
-            options.setCurrentText(self.db.setting("theme", "Light"))
-            options.blockSignals(False)
+    def apply_appearance(self):
+        apply_theme(QApplication.instance(), self.db.setting("theme", "Light"), self.db.setting("accent", "rose"))
+
+    def save_appearance(self, key, value):
+        if self.perform(lambda: self.db.set_setting(key, value)):
+            self.apply_appearance()
+            return True
+        QTimer.singleShot(0, self.refresh)
+        return False
 
     def perform(self, action, refresh=False, parent=None):
         try:
