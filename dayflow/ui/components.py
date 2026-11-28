@@ -75,13 +75,14 @@ def page(title, detail, eyebrow=None):
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(34, 30, 34, 28)
     layout.setSpacing(18)
-    header = QVBoxLayout()
-    header.setSpacing(4)
-    if eyebrow:
-        header.addWidget(label(eyebrow, "eyebrow"))
-    header.addWidget(label(title, "title"))
-    header.addWidget(label(detail, "meta", True))
-    layout.addLayout(header)
+    if title is not None:
+        header = QVBoxLayout()
+        header.setSpacing(4)
+        if eyebrow:
+            header.addWidget(label(eyebrow, "eyebrow"))
+        header.addWidget(label(title, "title"))
+        header.addWidget(label(detail, "meta", True))
+        layout.addLayout(header)
     return widget, layout
 
 

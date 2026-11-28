@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from dayflow import __version__
+from dayflow.ui.clock import AnalogClock
 from dayflow.ui.components import NAV, button, card, empty, icon, label, logo_pixmap, metric_grid, page, rule
 from dayflow.timer import Timer, format_duration
 from dayflow.tasks import Tasks
@@ -148,7 +149,16 @@ class MainWindow(QMainWindow):
         completed = sum(bool(task["completed_at"] and task["completed_at"][:10] == now.date().isoformat()) for task in tasks)
         greeting = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 18 else "Good evening"
         detail = f"You’ve completed {completed} {'task' if completed == 1 else 'tasks'} today." if completed else "Here’s how your day is shaping up."
-        widget, layout = page(greeting, detail, now.strftime("%A, %B %d").upper())
+        widget, layout = page(None, None)
+        heading = QHBoxLayout()
+        text = QVBoxLayout()
+        text.setSpacing(4)
+        text.addWidget(label(f"{now:%A, %B} {now.day}", "eyebrow"))
+        text.addWidget(label(greeting, "title"))
+        text.addWidget(label(detail, "meta", True))
+        heading.addLayout(text, 1)
+        heading.addWidget(AnalogClock(), alignment=Qt.AlignVCenter)
+        layout.addLayout(heading)
         focus = format_duration(self.db.focus_seconds(now.date(), now.date()))
         done, total = self.routines.progress(now.date())
         metrics, numbers = metric_grid((
