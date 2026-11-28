@@ -1,7 +1,8 @@
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QProgressBar, QVBoxLayout
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QApplication, QComboBox, QFrame, QHBoxLayout, QVBoxLayout
 
-from dayflow.ui.components import button, label
+from dayflow.ui.components import button, label, segments
+from dayflow.ui.dial import ProgressDial
 
 
 class FocusPanel(QFrame):
@@ -11,15 +12,13 @@ class FocusPanel(QFrame):
         timer = window.timer
         self.setProperty("card", "timer")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(12)
-        layout.addWidget(label("Focus space", "heading"))
-        self.mode = QComboBox()
-        self.mode.setAccessibleName("Timer mode")
-        self.mode.addItem("Focus timer · 25 min", "focus")
-        self.mode.addItem("Stopwatch", "stopwatch")
-        self.mode.setCurrentIndex(self.mode.findData(timer.mode))
-        self.mode.currentIndexChanged.connect(self.change_mode)
+        layout.setContentsMargins(15, 13, 15, 15)
+        layout.setSpacing(8)
+        header = QHBoxLayout()
+        header.addWidget(label("Focus space", "heading"), 1)
+        self.mode = segments({"focus": "Focus", "stopwatch": "Stopwatch"}, timer.mode, self.change_mode, "Timer mode")
+        header.addWidget(self.mode)
+        layout.addLayout(header)
         self.task = QComboBox()
         self.task.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.task.setMinimumContentsLength(17)
@@ -32,24 +31,14 @@ class FocusPanel(QFrame):
             self.task.addItem("Deleted task", timer.task_id)
         self.task.setCurrentIndex(max(0, self.task.findData(timer.task_id)))
         self.task.currentIndexChanged.connect(self.change_task)
-        if window.compact:
-            selectors = QHBoxLayout()
-            selectors.addWidget(self.mode, 1)
-            selectors.addWidget(self.task, 1)
-            layout.addLayout(selectors)
-        else:
-            layout.addWidget(self.mode)
-            layout.addWidget(self.task)
-        self.clock = label(timer.display(), "clock")
-        self.clock.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self.clock)
-        self.progress = QProgressBar()
-        self.progress.setAccessibleName("Focus countdown progress")
-        self.progress.setTextVisible(False)
-        self.progress.setRange(0, 1000)
-        layout.addWidget(self.progress)
+        dial_size = 122 if window.compact else 137
+        self.dial = ProgressDial(timer.display(), "Remaining", self.fraction, dial_size)
+        self.dial.setAccessibleName("Focus timer dial")
+        layout.addWidget(self.dial, alignment=Qt.AlignHCenter)
         self.message = label("", "meta", True)
+        self.message.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.message)
+        layout.addWidget(self.task)
         row = QHBoxLayout()
         self.primary = button("Start", window.timer_primary, "primary")
         self.stop = button("Record", window.timer_record)
@@ -59,13 +48,31 @@ class FocusPanel(QFrame):
         row.addWidget(self.stop)
         row.addWidget(self.reset)
         layout.addLayout(row)
-        layout.addStretch()
+        self.paint_timer = QTimer(self, interval=50)
+        self.paint_timer.timeout.connect(self.dial.update)
         window.timer_changed.connect(self.render)
         self.render()
 
-    def change_mode(self):
+    def fraction(self):
+        timer = self.window.timer
+        elapsed = timer.elapsed()
+        if timer.mode == "focus":
+            return elapsed / timer.duration
+        return (elapsed % 60) / 60
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.render()
+
+    def hideEvent(self, event):
+        self.paint_timer.stop()
+        super().hideEvent(event)
+
+    def change_mode(self, mode):
+        if mode == self.window.timer.mode:
+            return
         self.window.timer.reset()
-        self.window.timer.mode = self.mode.currentData()
+        self.window.timer.mode = mode
         self.window.timer_changed.emit()
 
     def change_task(self):
@@ -73,7 +80,7 @@ class FocusPanel(QFrame):
 
     def render(self):
         timer = self.window.timer
-        self.clock.setText(timer.display())
+        self.dial.value.setText(timer.display())
         working = timer.state in ("running", "paused")
         pending = timer.state == "pending"
         countdown = timer.mode == "focus"
@@ -84,8 +91,13 @@ class FocusPanel(QFrame):
         self.stop.setVisible(not countdown)
         self.stop.setEnabled(working and timer.elapsed() >= 1)
         self.reset.setEnabled(timer.state not in ("idle", "pending"))
-        self.progress.setVisible(countdown)
-        self.progress.setValue(min(1000, int(timer.elapsed() * 1000 / timer.duration)))
+        self.dial.caption.setText("Remaining" if countdown else "Elapsed")
+        animate = timer.state == "running" and self.isVisible() and QApplication.isEffectEnabled(Qt.UI_General)
+        if animate and not self.paint_timer.isActive():
+            self.paint_timer.start()
+        elif not animate:
+            self.paint_timer.stop()
+        self.dial.update()
         message = {
             "idle": "Set aside time for one thing." if countdown else "Record an open-ended focus session.",
             "running": "Focusing",

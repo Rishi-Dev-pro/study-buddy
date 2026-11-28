@@ -1,25 +1,25 @@
 import sqlite3
 from datetime import date, datetime
 
-from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
+    QApplication, QButtonGroup, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
     QMainWindow, QMessageBox, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from dayflow.ui.clock import AnalogClock
-from dayflow.ui.components import NAV, button, card, empty, icon, label, logo_pixmap, metric_grid, page, rule
+from dayflow.ui.branding import NAV, logo_pixmap, nav_icon
+from dayflow.ui.components import button, label, page, rule
+from dayflow.ui.dashboard import today_page
 from dayflow.timer import Timer, format_duration
 from dayflow.tasks import Tasks
 from dayflow.routines import Routines
-from dayflow.ui.focus import FocusPanel
 from dayflow.ui.insights import insights_page
 from dayflow.ui.planner import planner_page
 from dayflow.ui.routines import routine_page
 from dayflow.ui.settings import settings_page
-from dayflow.ui.tasks import TaskDialog, task_row, tasks_page
-from dayflow.ui.theme import apply_theme
+from dayflow.ui.tasks import TaskDialog, tasks_page
+from dayflow.ui.theme import apply_theme, design_tokens
 
 
 class MainWindow(QMainWindow):
@@ -50,14 +50,14 @@ class MainWindow(QMainWindow):
         layout.setSpacing(0)
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(190)
+        sidebar.setFixedWidth(182)
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(16, 28, 16, 19)
+        side.setContentsMargins(14, 25, 14, 17)
         side.setSpacing(5)
         brand = QHBoxLayout()
         brand.setSpacing(9)
         mark = QLabel()
-        mark.setPixmap(logo_pixmap(34))
+        mark.setPixmap(logo_pixmap(36))
         brand.addWidget(mark)
         brand.addWidget(label("DayFlow", "brand"), 1)
         side.addLayout(brand)
@@ -65,9 +65,8 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.nav = QButtonGroup(self)
         self.pages = {}
-        for index, (name, glyph) in enumerate(NAV.items()):
+        for index, name in enumerate(NAV):
             item = button(name, lambda page_name=name: self.navigate(page_name), "nav")
-            item.setIcon(icon(glyph))
             item.setIconSize(QSize(19, 19))
             item.setCheckable(True)
             item.setToolTip(f"{name} (Ctrl+{index + 1})")
@@ -100,17 +99,31 @@ class MainWindow(QMainWindow):
 
     def navigate(self, name):
         index = list(self.pages).index(name)
+        changed = getattr(self, "current_page", None) != name
         self.nav.button(index).setChecked(True)
         self.current_page = name
         self.stack.setCurrentIndex(index)
         self.refresh()
         self.update_timer_link()
+        if changed and self.isVisible() and QApplication.isEffectEnabled(Qt.UI_General):
+            self.fade_page(self.pages[name].widget())
+
+    def fade_page(self, canvas):
+        effect = QGraphicsOpacityEffect(canvas)
+        canvas.setGraphicsEffect(effect)
+        animation = QPropertyAnimation(effect, b"opacity", canvas)
+        animation.setDuration(115)
+        animation.setStartValue(0.82)
+        animation.setEndValue(1.0)
+        animation.setEasingCurve(QEasingCurve.OutCubic)
+        animation.finished.connect(lambda: canvas.setGraphicsEffect(None))
+        animation.start(QPropertyAnimation.DeleteWhenStopped)
 
     def refresh(self):
         name = self.current_page
         if name == "Today":
             self.focus_total = None
-        factory = {"Today": self.today, "My Tasks": lambda: tasks_page(self),
+        factory = {"Today": lambda: today_page(self), "My Tasks": lambda: tasks_page(self),
                    "Daily Routine": lambda: routine_page(self), "Tomorrow": lambda: planner_page(self),
                    "Insights": lambda: insights_page(self), "Settings": lambda: settings_page(self)}.get(name)
         try:
@@ -142,59 +155,6 @@ class MainWindow(QMainWindow):
             self.display_day = today
             self.refresh()
 
-    def today(self):
-        now = datetime.now()
-        tasks = self.tasks.list()
-        priorities = [task for task in tasks if self.tasks.is_today(task, now.date())]
-        completed = sum(bool(task["completed_at"] and task["completed_at"][:10] == now.date().isoformat()) for task in tasks)
-        greeting = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 18 else "Good evening"
-        detail = f"You’ve completed {completed} {'task' if completed == 1 else 'tasks'} today." if completed else "Here’s how your day is shaping up."
-        widget, layout = page(None, None)
-        heading = QHBoxLayout()
-        text = QVBoxLayout()
-        text.setSpacing(4)
-        text.addWidget(label(f"{now:%A, %B} {now.day}", "eyebrow"))
-        text.addWidget(label(greeting, "title"))
-        text.addWidget(label(detail, "meta", True))
-        heading.addLayout(text, 1)
-        heading.addWidget(AnalogClock(), alignment=Qt.AlignVCenter)
-        layout.addLayout(heading)
-        focus = format_duration(self.db.focus_seconds(now.date(), now.date()))
-        done, total = self.routines.progress(now.date())
-        metrics, numbers = metric_grid((
-            ("Completed", str(completed)), ("Remaining", str(len(priorities))),
-            ("Focus today", focus), ("Daily routine", f"{done} / {total}"),
-        ))
-        self.focus_total = numbers["Focus today"]
-        layout.addLayout(metrics)
-        columns = QVBoxLayout() if self.compact else QHBoxLayout()
-        columns.setSpacing(16)
-        left, body = card()
-        header = QHBoxLayout()
-        header.addWidget(label("Today’s priorities", "heading"), 1)
-        header.addWidget(button("Add task", self.edit_task, "primary"))
-        body.addLayout(header)
-        if priorities:
-            for task in priorities[:5]:
-                body.addWidget(rule())
-                body.addLayout(task_row(self, task, compact=True))
-            if len(priorities) > 5:
-                body.addWidget(button("See all today’s tasks", self.open_today_tasks), alignment=Qt.AlignLeft)
-        else:
-            body.addWidget(rule())
-            body.addSpacing(18)
-            empty(body, "A clear slate", "Add something you want to work on today.")
-        body.addStretch(1)
-        if self.compact:
-            columns.addWidget(self.focus_panel())
-            columns.addWidget(left)
-        else:
-            columns.addWidget(left, 3)
-            columns.addWidget(self.focus_panel(), 2)
-        layout.addLayout(columns)
-        layout.addStretch()
-        return widget
-
     def open_today_tasks(self):
         self.task_filter = "Today"
         self.task_search = ""
@@ -212,19 +172,21 @@ class MainWindow(QMainWindow):
         self.tasks.save(task, task_id, scheduled)
 
     def toggle_task(self, task_id, value, checkbox):
-        if not self.perform(lambda: self.tasks.complete(task_id, value), refresh=True):
+        if self.perform(lambda: self.tasks.complete(task_id, value)):
+            previous_page = self.current_page
+            delay = 145 if QApplication.isEffectEnabled(Qt.UI_General) else 0
+            QTimer.singleShot(delay, self, lambda: self.refresh() if previous_page == self.current_page else None)
+        else:
             checkbox.blockSignals(True)
             checkbox.setChecked(not value)
             checkbox.blockSignals(False)
+            checkbox.animate(not value)
 
     def delete_task(self, task):
         choice = QMessageBox.question(self, "Delete task?", f"Delete “{task['title']}” permanently?",
                                       QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
         if choice == QMessageBox.Yes:
             self.perform(lambda: self.tasks.delete(task["id"]), refresh=True)
-
-    def focus_panel(self):
-        return FocusPanel(self)
 
     def update_timer_link(self):
         state = self.timer.state
@@ -301,7 +263,13 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
     def apply_appearance(self):
-        apply_theme(QApplication.instance(), self.db.setting("theme", "Light"), self.db.setting("accent", "rose"))
+        mode = self.db.setting("theme", "Light")
+        family = self.db.setting("accent", "rose")
+        apply_theme(QApplication.instance(), mode, family)
+        tokens = design_tokens(mode, family)
+        normal, selected = QColor(tokens["text_secondary"]), QColor(tokens["accent"])
+        for index, glyph in enumerate(NAV.values()):
+            self.nav.button(index).setIcon(nav_icon(glyph, normal, selected))
 
     def save_appearance(self, key, value):
         if self.perform(lambda: self.db.set_setting(key, value)):

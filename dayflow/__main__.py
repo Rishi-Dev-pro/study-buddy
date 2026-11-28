@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from dayflow.config import database_path
 from dayflow.database import Database
-from dayflow.ui.components import logo_pixmap
+from dayflow.ui.branding import logo_pixmap
 from dayflow.ui.window import MainWindow
 
 

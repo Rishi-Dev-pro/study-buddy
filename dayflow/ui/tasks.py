@@ -2,13 +2,14 @@ from datetime import date
 
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDateEdit, QDialog, QFormLayout, QHBoxLayout, QLineEdit,
-    QMessageBox, QPlainTextEdit, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDateEdit, QDialog, QFormLayout, QFrame, QHBoxLayout, QLineEdit,
+    QMenu, QPlainTextEdit, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from dayflow.tasks import PRIORITIES, TaskInput, suggested_priority
 from dayflow.timer import format_duration
-from dayflow.ui.components import button, card, empty, label, page, rule
+from dayflow.ui.checklist import ChecklistBox
+from dayflow.ui.components import button, empty, label, page, rule, segments
 
 
 def date_text(value):
@@ -24,21 +25,31 @@ class TaskDialog(QDialog):
         self.scheduled = scheduled
         title = "Edit task" if task else "New task"
         self.setWindowTitle(title)
-        self.setMinimumWidth(490)
+        self.setMinimumWidth(460)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 21, 24, 22)
         layout.setSpacing(13)
-        layout.addWidget(label(title, "heading"))
+        layout.addWidget(label(title, "title"))
         if scheduled:
             layout.addWidget(label(f"Scheduled for {date_text(scheduled)}", "meta"))
-        form = QFormLayout()
-        form.setHorizontalSpacing(20)
-        form.setVerticalSpacing(9)
-        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.title = QLineEdit(task["title"] if task else "")
         self.title.setMaxLength(160)
         self.title.setPlaceholderText("What do you need to do?")
-        form.addRow("&Title", self.title)
+        title_label = label("Task title", "meta")
+        title_label.setBuddy(self.title)
+        self.title.setAccessibleName("Task title")
+        layout.addWidget(title_label)
+        layout.addWidget(self.title)
+        details_toggle = button("Hide details" if task else "Add details", kind="quiet")
+        details_toggle.setCheckable(True)
+        details_toggle.setChecked(bool(task))
+        layout.addWidget(details_toggle, alignment=Qt.AlignLeft)
+        details_panel = QWidget()
+        form = QFormLayout(details_panel)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setHorizontalSpacing(16)
+        form.setVerticalSpacing(7)
+        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.description = QPlainTextEdit(task["description"] if task else "")
         self.description.setPlaceholderText("Optional notes")
         self.description.setFixedHeight(66)
@@ -80,7 +91,15 @@ class TaskDialog(QDialog):
         self.priority.addItems(["Suggested", *PRIORITIES])
         self.priority.setCurrentText(task["priority"] if task else "Suggested")
         form.addRow("&Priority", self.priority)
-        layout.addLayout(form)
+        layout.addWidget(details_panel)
+        details_panel.setVisible(bool(task))
+
+        def toggle_details(visible):
+            details_panel.setVisible(visible)
+            details_toggle.setText("Hide details" if visible else "Add details")
+            self.adjustSize()
+
+        details_toggle.toggled.connect(toggle_details)
         self.has_due.toggled.connect(self.due.setEnabled)
         self.has_due.toggled.connect(self.update_suggestion)
         self.due.dateChanged.connect(self.update_suggestion)
@@ -115,10 +134,12 @@ class TaskDialog(QDialog):
 
 
 def task_row(window, task, compact=False, extra=None):
-    row = QHBoxLayout()
+    widget = QFrame()
+    widget.setProperty("row", "true")
+    row = QHBoxLayout(widget)
+    row.setContentsMargins(8, 6, 6, 6)
     row.setSpacing(10)
-    checked = QCheckBox()
-    checked.setChecked(bool(task["completed_at"]))
+    checked = ChecklistBox(bool(task["completed_at"]))
     checked.setAccessibleName(f"Complete {task['title']}")
     checked.toggled.connect(lambda value: window.toggle_task(task["id"], value, checked))
     row.addWidget(checked, alignment=Qt.AlignTop)
@@ -127,7 +148,14 @@ def task_row(window, task, compact=False, extra=None):
     title = label(task["title"], wrap=True)
     title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
     text.addWidget(title)
-    priority = label(task["priority"], "meta")
+    def update_title(value):
+        font = title.font()
+        font.setStrikeOut(value)
+        title.setFont(font)
+
+    update_title(checked.isChecked())
+    checked.toggled.connect(update_title)
+    priority = label(task["priority"], "priority")
     priority.setProperty("tone", task["priority"])
     details = [task["category"]] if task["category"] else []
     if task["due"]:
@@ -136,33 +164,29 @@ def task_row(window, task, compact=False, extra=None):
         details.append(f"Planned {date_text(task['scheduled'])}")
     if task["estimate"]:
         details.append(format_duration(task["estimate"] * 60))
-    if compact:
-        details.insert(0, task["priority"])
     if details:
         text.addWidget(label(" · ".join(details), "meta", True))
     row.addLayout(text, 1)
-    if not compact:
-        row.addWidget(priority)
-    if extra:
-        row.addWidget(extra)
-    edit = button("Edit", lambda: window.edit_task(task["id"]))
+    row.addWidget(priority)
+    edit = button("Edit", lambda: window.edit_task(task["id"]), "quiet")
     edit.setAccessibleName(f"Edit {task['title']}")
     row.addWidget(edit)
-    return row
+    if extra:
+        row.addWidget(extra)
+    return widget
 
 
 def tasks_page(window):
-    widget, layout = page("My Tasks", "Keep assignments, projects, and everyday errands in one place.")
+    widget, layout = page("My Tasks", "Find, sort, and update your tasks.",
+                          action=button("Add task", window.edit_task, "primary"))
     controls = QHBoxLayout()
+    states = dict.fromkeys(("All", "Today", "Upcoming", "Completed"))
+    layout.addWidget(segments({name: name for name in states}, window.task_filter, lambda value: render(value), "Task filter"),
+                     alignment=Qt.AlignLeft)
     search = QLineEdit(window.task_search)
     search.setAccessibleName("Search tasks")
     search.setPlaceholderText("Search tasks")
     controls.addWidget(search, 1)
-    state = QComboBox()
-    state.setAccessibleName("Task status filter")
-    state.addItems(["All", "Today", "Upcoming", "Completed"])
-    state.setCurrentText(window.task_filter)
-    controls.addWidget(state)
     category = QComboBox()
     category.setAccessibleName("Task category filter")
     category.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
@@ -173,7 +197,6 @@ def tasks_page(window):
         category.addItem(name, name)
     category.setCurrentIndex(max(0, category.findData(window.category_filter)))
     controls.addWidget(category)
-    controls.addWidget(button("Add task", window.edit_task, "primary"))
     layout.addLayout(controls)
     results = QWidget()
     rows = QVBoxLayout(results)
@@ -182,9 +205,10 @@ def tasks_page(window):
     layout.addStretch()
     tasks = window.tasks.list()
 
-    def render(*_):
+    def render(state=None):
         window.task_search = search.text()
-        window.task_filter = state.currentText()
+        if state is not None:
+            window.task_filter = state
         window.category_filter = category.currentData()
         query = window.task_search.strip().casefold()
         today = date.today()
@@ -201,7 +225,10 @@ def tasks_page(window):
             if query and not any(query in task[key].casefold() for key in ("title", "description", "category")):
                 continue
             visible.append(task)
-        panel, body = card()
+        panel = QWidget()
+        body = QVBoxLayout(panel)
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(3)
         rows.addWidget(panel)
         if not visible:
             if tasks:
@@ -210,14 +237,21 @@ def tasks_page(window):
                 empty(body, "Make room for your first task", "A title is enough to get started.")
             return
         body.addWidget(label(f"{len(visible)} {'task' if len(visible) == 1 else 'tasks'}", "meta"))
+        previous = None
         for task in visible:
+            heading = "Completed" if task["completed_at"] else "Open"
+            if previous != heading and window.task_filter == "All":
+                body.addWidget(label(heading, "heading"))
+            previous = heading
             body.addWidget(rule())
-            remove = button("Delete", lambda task=task: window.delete_task(task))
-            remove.setAccessibleName(f"Delete {task['title']}")
-            body.addLayout(task_row(window, task, extra=remove))
+            more = button("More", kind="quiet")
+            more.setAccessibleName(f"More actions for {task['title']}")
+            menu = QMenu(more)
+            menu.addAction("Delete task…", lambda _checked=False, item=task: window.delete_task(item))
+            more.setMenu(menu)
+            body.addWidget(task_row(window, task, extra=more))
 
-    search.textChanged.connect(render)
-    state.currentIndexChanged.connect(render)
-    category.currentIndexChanged.connect(render)
+    search.textChanged.connect(lambda: render())
+    category.currentIndexChanged.connect(lambda: render())
     render()
     return widget

@@ -1,40 +1,5 @@
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon, QPainter, QColor, QPen, QPixmap
 from PySide6.QtWidgets import QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
-
-
-NAV = {"Today": "\ue80f", "My Tasks": "\ue73a", "Daily Routine": "\ue8fd",
-       "Tomorrow": "\ue787", "Insights": "\ue9d9", "Settings": "\ue713"}
-
-
-def icon(glyph, color="#7669bf"):
-    from PySide6.QtGui import QFont
-
-    pixmap = QPixmap(40, 40)
-    pixmap.fill(Qt.transparent)
-    with QPainter(pixmap) as painter:
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(QColor(color))
-        painter.setFont(QFont("Segoe MDL2 Assets", 20))
-        painter.drawText(pixmap.rect(), Qt.AlignCenter, glyph)
-    return QIcon(pixmap)
-
-
-def logo_pixmap(size=128):
-    pixmap = QPixmap(size, size)
-    pixmap.fill(Qt.transparent)
-    with QPainter(pixmap) as painter:
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.scale(size / 64, size / 64)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor("#5346ac"))
-        painter.drawRoundedRect(1, 1, 62, 62, 15, 15)
-        painter.setPen(QPen(QColor("#faf8ff"), 4, Qt.SolidLine, Qt.RoundCap))
-        painter.drawArc(16, 23, 32, 24, 0, 180 * 16)
-        painter.drawLine(16, 38, 48, 38)
-        painter.drawLine(23, 46, 41, 46)
-        painter.drawLine(32, 14, 32, 17)
-    return pixmap
 
 
 def label(text, role="", wrap=False):
@@ -88,12 +53,12 @@ def rule():
     return widget
 
 
-def page(title, detail, eyebrow=None):
+def page(title, detail, eyebrow=None, action=None):
     widget = QWidget()
     widget.setMaximumWidth(1260)
     layout = QVBoxLayout(widget)
-    layout.setContentsMargins(34, 30, 34, 28)
-    layout.setSpacing(18)
+    layout.setContentsMargins(30, 25, 30, 25)
+    layout.setSpacing(16)
     if title is not None:
         header = QVBoxLayout()
         header.setSpacing(4)
@@ -101,7 +66,11 @@ def page(title, detail, eyebrow=None):
             header.addWidget(label(eyebrow, "eyebrow"))
         header.addWidget(label(title, "title"))
         header.addWidget(label(detail, "meta", True))
-        layout.addLayout(header)
+        top = QHBoxLayout()
+        top.addLayout(header, 1)
+        if action:
+            top.addWidget(action, alignment=Qt.AlignVCenter)
+        layout.addLayout(top)
     return widget, layout
 
 

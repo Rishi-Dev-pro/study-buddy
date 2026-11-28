@@ -51,7 +51,7 @@ def planner_page(window):
         reschedule.setEnabled(not task["completed_at"])
         menu.addAction("Remove from schedule", lambda checked=False, item=task: window.perform(lambda: window.tasks.unschedule(item["id"]), refresh=True))
         edit_plan.setMenu(menu)
-        body.addLayout(task_row(window, task, extra=edit_plan))
+        body.addWidget(task_row(window, task, extra=edit_plan))
     layout.addWidget(panel)
     review, body = card()
     body.addWidget(label("End-of-day review", "heading"))

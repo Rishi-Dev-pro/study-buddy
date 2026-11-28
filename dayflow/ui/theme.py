@@ -130,6 +130,7 @@ def stylesheet(c):
         QPushButton[kind='nav']:focus, QPushButton[kind='quiet']:focus, QPushButton[kind='tab']:focus,
         QPushButton[kind='swatch']:checked, QPushButton[kind='swatch']:focus {{ border-color: {c['accent']}; }}
         QPushButton[kind='swatch']:checked {{ background: {c['accent_soft']}; }}
+        QPushButton[kind='swatch'] {{ min-height: 84px; padding: 0; }}
         QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QDateEdit {{ background: {c['surface']};
              border: 1px solid {c['border']}; border-radius: 7px; min-height: 24px; padding: 5px 8px; }}
         QComboBox QAbstractItemView, QMenu {{ background: {c['surface']}; color: {c['text_primary']};
